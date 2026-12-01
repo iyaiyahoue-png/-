@@ -62,6 +62,7 @@ canvas{width:100%;height:100%;display:block}
 .srow.col{flex-direction:column;align-items:stretch}.srow.col .seg{width:100%}#msg .srow.col .seg button.opt{flex:1;padding:8px 4px}#msg .seg button.opt:disabled{opacity:.35}
 @media (orientation:landscape){#wrap{max-width:560px}}
 .srow input[type=range]{width:100%;accent-color:#6fbf4a;margin:6px 0 0}
+.kh{font-size:11px;opacity:.7;margin:6px 0 0}
 </style>
 </head>
 <body>
@@ -74,7 +75,9 @@ canvas{width:100%;height:100%;display:block}
 </div>
 <script>
 let ctx;const cv=document.getElementById('c'),hud=document.getElementById('hud'),msg=document.getElementById('msg');ctx=cv.getContext('2d');
-let W,H,dpr,playT=0,landT=0,lastHud='',hudC='',phase=0,leafN=3,mode='green';const bests={2:0,3:0,4:0,5:0};const vib=m=>{try{vibOn&&navigator.vibrate&&navigator.vibrate(m)}catch(e){}};
+let W,H,dpr,playT=0,landT=0,lastHud='',hudC='',phase=0,leafN=3,mode='green';const bests={2:0,3:0,4:0,5:0};let hapEl=null;
+function hapt(){try{if(!hapEl){const l=document.createElement('label');l.setAttribute('aria-hidden','true');l.style.cssText='position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none';const i=document.createElement('input');i.type='checkbox';i.setAttribute('switch','');i.tabIndex=-1;l.appendChild(i);document.body.appendChild(l);hapEl=l}hapEl.click()}catch(e){}}
+const vib=m=>{try{if(!vibOn)return;if(navigator.vibrate)navigator.vibrate(m);else hapt()}catch(e){}};
 function resize(){W=cv.clientWidth;H=cv.clientHeight;dpr=Math.max(1,Math.min(2,window.devicePixelRatio||1,Math.sqrt(2.6e6/Math.max(1,W*H))));cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
 addEventListener('resize',resize);resize();
 const GAP=95,OFF=95,HOLD=.01,TS=140,COL={1:'#2fa84f',2:'#b8dc3c',3:'#ffc61a',4:'#2fa84f'};
@@ -165,10 +168,10 @@ function drawFall(oy,t,dd){
   if(ti<1)for(let k=0;k<4;k++){const an=t*.006+k*1.57;ctx.fillText('★',bxx+Math.cos(an)*30,sy-38+Math.sin(an)*8)}
  }
 }
-let crackOn=false,yellowOn=false,yellowRate=12,lateOn=false,lateRate=12,holdQ=[],holdStartMs=0,crackRows=[],treeXs=[0],treeDirs=[],camXw=0,nextCrack=1e9,fallTree=null,transferRow=-1,curSkin='lady',noRep=false,soundOn=true,vibOn=true,paused=false;
+let resultAt=0,crackOn=false,crackPref=false,hintOn=false,hiA=[0,0,0,0],curDd=.016,yellowOn=false,yellowRate=12,lateOn=false,lateRate=12,holdQ=[],holdStartMs=0,crackRows=[],treeXs=[0],treeDirs=[],camXw=0,nextCrack=1e9,fallTree=null,transferRow=-1,curSkin='lady',noRep=false,soundOn=true,vibOn=true,paused=false;
 const SKINS={lady:{n:'テントウムシ',sh:['#ff7a6b','#d8271c','#7d130d'],spots:1}};
-function loadData(){try{const d=JSON.parse(localStorage.getItem('leafclimb_v2')||'null');if(d){if(d.leafN>=2&&d.leafN<=5)leafN=Math.min(4,d.leafN);noRep=!!d.noRep;crackOn=!!d.crackOn;yellowOn=!!d.yellowOn;if(d.yellowRate>=2&&d.yellowRate<=40)yellowRate=d.yellowRate|0;lateOn=!!d.lateOn;if(d.lateRate>=2&&d.lateRate<=40)lateRate=d.lateRate|0;soundOn=d.soundOn!==false;vibOn=d.vibOn!==false;if(d.bests){for(const k of [2,3,4])bests[k]=d.bests[k]|0}}}catch(e){}}
-function saveData(){try{localStorage.setItem('leafclimb_v2',JSON.stringify({leafN,noRep,crackOn,yellowOn,yellowRate,lateOn,lateRate,soundOn,vibOn,bests}))}catch(e){}}
+function loadData(){try{const d=JSON.parse(localStorage.getItem('leafclimb_v2')||'null');if(d){if(d.leafN>=2&&d.leafN<=5)leafN=Math.min(4,d.leafN);noRep=!!d.noRep;crackPref=!!d.crackOn;hintOn=!!d.hintOn;yellowOn=!!d.yellowOn;if(d.yellowRate>=2&&d.yellowRate<=40)yellowRate=d.yellowRate|0;lateOn=!!d.lateOn;if(d.lateRate>=2&&d.lateRate<=40)lateRate=d.lateRate|0;soundOn=d.soundOn!==false;vibOn=d.vibOn!==false;if(d.bests){for(const k of [2,3,4])bests[k]=d.bests[k]|0}}}catch(e){}}
+function saveData(){try{localStorage.setItem('leafclimb_v2',JSON.stringify({leafN,noRep,crackOn:crackPref,hintOn,yellowOn,yellowRate,lateOn,lateRate,soundOn,vibOn,bests}))}catch(e){}}
 function transferOn(){return crackOn&&leafN<4}
 function isLand(){return innerWidth>innerHeight}
 function canN(n){return n<4||innerWidth>=n*110}
@@ -181,6 +184,7 @@ function CK(){return 1+(TW()-19)/60}
 function sideOfZone(z){return leafN===2?(z?1:-1):z-(leafN-1)/2}
 function zoneOfX(px){return Math.min(leafN-1,Math.max(0,Math.floor(px*leafN)))}
 function sideList(){return leafN===2?[-1,1]:leafN===3?[-1,0,1]:[-1.5,-.5,.5,1.5]}
+function syncCrack(){crackOn=crackPref&&leafN!==4}
 function pickSide(i){const o=leafN===2?[-1,1]:leafN===3?[-1,0,1]:[-1.5,-.5,.5,1.5];if(noRep&&i>1&&leaves[i-1]){const f=o.filter(x=>x!==leaves[i-1].side);return f[Math.floor(Math.random()*f.length)]}return o[Math.floor(Math.random()*o.length)]}
 function holdReq(){const l=leaves[cur+1];return (l&&l.hold)||HOLD}
 function flushQ(){const q=holdQ.splice(0);for(const sd of q){if(over)break;tap(sd)}}
@@ -191,12 +195,12 @@ function showSettings(){
  function render(){
   msg.innerHTML='<div class="card"><div class="ttl">設定</div>'
    +'<div class="srow col"><span>葉っぱの数<small>　4つ：横画面・PCなど広い画面のみ</small></span><div class="seg">'+[2,3,4].map(n=>'<button class="opt'+(leafN===n?' on':'')+'"'+(!canN(n)?' disabled':'')+' id="n'+n+'">'+n+'つ</button>').join('')+'</div></div>'
-   +row('連続で同じ位置に<br>葉を出さない',tg('tgR',noRep))+row('木が割れる<br><small>ヒビの木は長押しで登り、<br>登ると倒れて別の木へ<br>（4つのときは倒れません）</small>',tg('tgC',crackOn))+row('黄色い葉<br><small>黄色い葉は、押す位置が反対になります<br>（左にあれば右を押す）</small>',tg('tgY',yellowOn))+(yellowOn?'<div class="srow col"><span>黄色い葉の頻度：<b id="yrv">'+yellowRate+'</b>%<small>　少ない←→多い</small></span><input type="range" id="yr" min="2" max="40" step="1" value="'+yellowRate+'"></div>':'')+row('黄緑の葉<br><small>最初は本当の位置より2つ上に見えていて、<br>虫が2つ手前に来ると、横の位置は同じまま<br>2つ下へ瞬間移動します<br>移る約2秒前に、移る先へ薄い葉が1秒だけ出ます</small>',tg('tgL',lateOn))+(lateOn?'<div class="srow col"><span>黄緑の葉の頻度：<b id="lrv">'+lateRate+'</b>%<small>　少ない←→多い</small></span><input type="range" id="lr" min="2" max="40" step="1" value="'+lateRate+'"></div>':'')+row('効果音',tg('tgS',soundOn))+row('振動',tg('tgV',vibOn))
+   +row('連続で同じ位置に<br>葉を出さない',tg('tgR',noRep))+row('木が割れる<br><small>ヒビの木は長押しで登り、<br>登ると倒れて別の木へ<br>（4つのときは使えません）</small>',(leafN===4?'<button class="tg" disabled>使えません</button>':tg('tgC',crackPref)))+(leafN===4?row('次に登る木を<br>うすい肌色にする<br><small>4つのときだけ使えます</small>',tg('tgH',hintOn)):'')+row('黄色い葉<br><small>黄色い葉は、押す位置が反対になります<br>（左にあれば右を押す）</small>',tg('tgY',yellowOn))+(yellowOn?'<div class="srow col"><span>黄色い葉の頻度：<b id="yrv">'+yellowRate+'</b>%<small>　少ない←→多い</small></span><input type="range" id="yr" min="2" max="40" step="1" value="'+yellowRate+'"></div>':'')+row('黄緑の葉<br><small>最初は本当の位置より2つ上に見えていて、<br>虫が2つ手前に来ると、横の位置は同じまま<br>2つ下へ瞬間移動します<br>移る約2秒前に、移る先へ薄い葉が1秒だけ出ます</small>',tg('tgL',lateOn))+(lateOn?'<div class="srow col"><span>黄緑の葉の頻度：<b id="lrv">'+lateRate+'</b>%<small>　少ない←→多い</small></span><input type="range" id="lr" min="2" max="40" step="1" value="'+lateRate+'"></div>':'')+row('効果音',tg('tgS',soundOn))+row('振動<br><small>iPhoneはiOS 17.4以降のSafariで、<br>タップに合わせて短く振動します</small>',tg('tgV',vibOn))
    +'<button id="sclose" class="pri">閉じる</button></div>';
   msg.style.display='flex';
   const $=id=>document.getElementById(id);
-  [2,3,4].forEach(n=>{$('n'+n).onclick=()=>{if(!canN(n))return;leafN=n;render()}});
-  $('tgR').onclick=()=>{noRep=!noRep;render()};$('tgC').onclick=()=>{crackOn=!crackOn;render()};$('tgY').onclick=()=>{yellowOn=!yellowOn;render()};$('tgL').onclick=()=>{lateOn=!lateOn;render()};{const lr=$('lr');if(lr)lr.oninput=()=>{lateRate=+lr.value;const v=$('lrv');if(v)v.textContent=lateRate}}{const yr=$('yr');if(yr)yr.oninput=()=>{yellowRate=+yr.value;const v=$('yrv');if(v)v.textContent=yellowRate}}$('tgS').onclick=()=>{soundOn=!soundOn;render()};$('tgV').onclick=()=>{vibOn=!vibOn;render();if(vibOn)vib(40)};
+  [2,3,4].forEach(n=>{$('n'+n).onclick=()=>{if(!canN(n))return;leafN=n;syncCrack();render()}});
+  $('tgR').onclick=()=>{noRep=!noRep;render()};{const c=$('tgC');if(c)c.onclick=()=>{crackPref=!crackPref;syncCrack();render()}}{const hh=$('tgH');if(hh)hh.onclick=()=>{hintOn=!hintOn;render()}}$('tgY').onclick=()=>{yellowOn=!yellowOn;render()};$('tgL').onclick=()=>{lateOn=!lateOn;render()};{const lr=$('lr');if(lr)lr.oninput=()=>{lateRate=+lr.value;const v=$('lrv');if(v)v.textContent=lateRate}}{const yr=$('yr');if(yr)yr.oninput=()=>{yellowRate=+yr.value;const v=$('yrv');if(v)v.textContent=yellowRate}}$('tgS').onclick=()=>{soundOn=!soundOn;render()};$('tgV').onclick=()=>{vibOn=!vibOn;render();if(vibOn)vib(40)};
   $('sclose').onclick=()=>{saveData();msg.style.display='none';paused=false;if(leafN!==was0||noRep!==was1||crackOn!==was2||yellowOn!==was3||yellowRate!==was4||lateOn!==was5||lateRate!==was6)start()};
  }
  render();
@@ -207,14 +211,14 @@ function teleFx(i,L){const x=leafX(i),wy=leafY(i),wy0=wy-L.fy*GAP;L.fy=undefined
  tone(1300,.05,'sine',.05);tone(650,.06,'sine',.04,.03)}
 function mkType(i){if(i<3||mode==='green')return 1;const p2=Math.min(.3,.1+i*.01),p3=i>8?Math.min(.2,.05+(i-8)*.01):0,p4=i>5?Math.min(.2,.05+(i-5)*.01):0,r=Math.random();if(r<p4)return 4;if(r<p4+p3)return 3;if(r<p4+p3+p2)return 2;return 1}
 function mkLeaf(i){let type=mkType(i);if(crackOn&&i>=nextCrack){{const dr=Math.random()<.5?-1:1;crackRows.push(i);if(transferOn()){treeDirs.push(dr);treeXs.push(treeXs[treeXs.length-1]+dr*Math.max(TS,2*TW()+16))}}nextCrack=i+5+Math.floor(Math.random()*6);type=4}const o={side:pickSide(i),type,hold:type===4?.01:0};if(yellowOn&&type!==4&&i>=4&&Math.random()<yellowRate/100){if(o.side===0)o.side=Math.random()<.5?-1:1;o.flip=true}if(lateOn&&!o.flip&&type!==4&&i>=5&&Math.random()<lateRate/100){o.late=true;o.fy=2}return o}
-function reset(){streak=0;fever=0;trail=[];rings=[];holdQ=[];crackRows=[];treeXs=[0];treeDirs=[];camXw=0;fallTree=null;transferRow=-1;nextCrack=crackOn?6+Math.floor(Math.random()*4):1e9;leaves=[{side:1,type:1}];for(let i=1;i<40;i++)leaves.push(mkLeaf(i));cur=0;score=0;need=0;timer=0;limit=1;running=false;over=false;holdOn=false;playT=0;landT=0;phase=0;camY=0;pulse=0;
+function reset(){hiA=[0,0,0,0];streak=0;fever=0;trail=[];rings=[];holdQ=[];crackRows=[];treeXs=[0];treeDirs=[];camXw=0;fallTree=null;transferRow=-1;nextCrack=crackOn?6+Math.floor(Math.random()*4):1e9;leaves=[{side:1,type:1}];for(let i=1;i<40;i++)leaves.push(mkLeaf(i));cur=0;score=0;need=0;timer=0;limit=1;running=false;over=false;holdOn=false;playT=0;landT=0;phase=0;camY=0;pulse=0;
  bx=leafX(0);by=leafY(0);hud.textContent='0cm'}
 function leafX(i){if(i==0)return leafN>=4?(Math.floor(leafN/2)+.5)*W/leafN:W/2;const L0=leaves[i],sd=L0.vis!==undefined?L0.vis:L0.side;return W/2+sd*spc()+(leafN>=4?Math.sign(sd)*Math.min(34,W/leafN*.25):0)}
 function leafY(i){return -i*GAP}
-function start(){msg.style.display='none';paused=false;fixN();applyWrap();reset();need=leaves[1].type;started=false}
+function start(){msg.style.display='none';paused=false;fixN();syncCrack();applyWrap();reset();need=leaves[1].type;started=false}
 function die(){over=true;running=false;holdOn=false;holdQ=[];streak=0;punch=.04;vib([60,40,120]);sfxDie();shake=14;const prevBest=bests[leafN];bests[leafN]=Math.max(prevBest,score);const best=bests[leafN],isRec=score>prevBest&&score>0;saveData();fallT=0;fallBy0=by;fallBx=bx;fallD=220-by;fallTf=Math.min(4,Math.max(1.4,Math.sqrt(2*fallD/2200)));fallImp=false;pops.push({x:W/2,y:H*.3,t:'うわあああ！',c:'#fff',s:38,life:1.4});
- msg.innerHTML='<div class="card"><div class="ttl">GAME OVER</div><div class="big"><span id="cmN">0</span><small>cm</small></div>'+(isRec?'<div class="rec">NEW RECORD!</div>':'')+'<div class="stats"><div><b>段数</b>'+score+'</div><div><b>平均/段</b>'+(score>0?(landT/score).toFixed(2)+'秒':'--')+'</div><div><b>ベスト</b>'+best*CM+'cm</div></div><button id="go2" class="pri">もういちど</button><a id="shX" class="x" target="_blank" rel="noopener">𝕏 で結果をシェア</a></div>';
- setTimeout(()=>{if(!over)return;msg.style.display='flex';document.getElementById('go2').onclick=start;bindShare();
+ msg.innerHTML='<div class="card"><div class="ttl">GAME OVER</div><div class="big"><span id="cmN">0</span><small>cm</small></div>'+(isRec?'<div class="rec">NEW RECORD!</div>':'')+'<div class="stats"><div><b>段数</b>'+score+'</div><div><b>平均/段</b>'+(score>0?(landT/score).toFixed(2)+'秒':'--')+'</div><div><b>ベスト</b>'+best*CM+'cm</div></div><button id="go2" class="pri">もういちど</button>'+(matchMedia('(hover:hover)').matches?'<div class="kh">どのキーを押しても「もういちど」</div>':'')+'<a id="shX" class="x" target="_blank" rel="noopener">𝕏 で結果をシェア</a></div>';
+ setTimeout(()=>{if(!over)return;msg.style.display='flex';resultAt=performance.now();document.getElementById('go2').onclick=start;bindShare();
  {const tgt=score*CM,t0=performance.now()+100,el=document.getElementById('cmN');(function f(){const k=Math.min(1,Math.max(0,(performance.now()-t0)/900));el.textContent=Math.round(tgt*(1-Math.pow(1-k,3)));if(k<1)requestAnimationFrame(f)})()}},1000)}
 function land(){landT=playT;onLand(timer/limit);vib(25);cur++;onCrackLand();score++;hud.textContent=score*CM+'cm';pulse=1;while(leaves.length<cur+40)leaves.push(mkLeaf(leaves.length));need=leaves[cur+1].type;limit=Math.max(.3,1-Math.floor(score/10)*.1);timer=limit}
 function tap(side,id){if(leafN===2&&side===0)return;
@@ -236,8 +240,9 @@ addEventListener('pointerdown',onPtr);
 function release(id){if(holdOn&&(id==null||id===holdId)){if((performance.now()-holdStartMs)/1000>=holdReq()){holdOn=false;holdId=null;land();flushQ()}else die()}}
 addEventListener('pointerup',e=>release(e.pointerId));addEventListener('pointercancel',e=>release(e.pointerId));
 addEventListener('keyup',e=>{if(['ArrowLeft','ArrowRight','ArrowUp',' '].includes(e.key))release(null)});
-addEventListener('keydown',e=>{if(e.key==='ArrowLeft')tap(-1);if(e.key==='ArrowRight')tap(1);if(e.key==='ArrowUp'||e.key===' ')tap(0);if(/^[1-5]$/.test(e.key)&&+e.key<=leafN)tap(sideOfZone(+e.key-1))});
-loadData();fixN();applyWrap();document.getElementById('setbtn').onclick=showSettings;addEventListener('resize',()=>{if(leafN>=4&&!canN(leafN)&&msg.style.display==='none'){fixN();start()}else applyWrap()});
+function retryKey(e){if(!over||msg.style.display==='none'||!document.getElementById('go2'))return false;if(e.ctrlKey||e.metaKey||e.altKey)return false;if([' ','ArrowUp','ArrowDown'].includes(e.key)&&e.preventDefault)e.preventDefault();if(!e.repeat&&performance.now()-resultAt>450)start();return true}
+addEventListener('keydown',e=>{if(retryKey(e))return;if(e.key==='ArrowLeft')tap(-1);if(e.key==='ArrowRight')tap(1);if(e.key==='ArrowUp'||e.key===' ')tap(0);if(/^[1-5]$/.test(e.key)&&+e.key<=leafN)tap(sideOfZone(+e.key-1))});
+loadData();fixN();syncCrack();applyWrap();document.getElementById('setbtn').onclick=showSettings;addEventListener('resize',()=>{if(leafN>=4&&!canN(leafN)&&msg.style.display==='none'){fixN();start()}else applyWrap()});
 let last=performance.now();
 function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;
  if(!over&&!paused){if(started)playT+=dt;if(holdOn){holdT+=dt;if(holdT>=holdReq()){holdOn=false;holdId=null;land();flushQ()}}else if(running){timer-=dt;if(timer<=0)die()}}
@@ -344,8 +349,10 @@ function onCrackLand(){
  sfxCrash()}
 function drawForest(oy){
  const N=leafN,zw=W/N,th=Math.min(zw*.32,70);
+ const nx0=leaves[cur+1],rs0=nx0?(nx0.flip?-nx0.side:nx0.side):0,zt=Math.round(rs0+(N-1)/2);
  for(let i=0;i<N;i++){
-  const cx=(i+.5)*zw;ctx.save();ctx.translate(cx-W/2,0);TWO=th;trunkBody(oy,TPT[i%3]);
+  hiA[i]+=(((hintOn&&!over&&i===zt)?1:0)-hiA[i])*Math.min(1,curDd*14);
+  const cx=(i+.5)*zw;ctx.save();ctx.translate(cx-W/2,0);TWO=th;trunkBody(oy,TPT[i%3]);if(hiA[i]>.01){ctx.fillStyle='rgba(247,205,170,'+(.62*hiA[i])+')';ctx.fillRect(W/2-th,-10,th*2,H+20)}
   if(crackOn){for(let k=0;k<crackRows.length;k++){const r=crackRows[k];if(r>=cur-6&&r<=cur+12&&leaves[r]&&Math.round(leaves[r].side+(N-1)/2)===i)drawCracks(oy,k)}}
   TWO=0;ctx.restore()}
 }
@@ -415,7 +422,7 @@ function drawSide(t){
  finally{ctx=sc;W=sw;H=sh}
 }
 function draw(){
- const t=performance.now(),dd=Math.min(.05,(t-lastT)/1000);lastT=t;
+ const t=performance.now(),dd=Math.min(.05,(t-lastT)/1000);lastT=t;curDd=dd;
  phase+=(Math.min(1,score/120)-phase)*Math.min(1,dd*1.2);
  {const hc=phase>.5?'#eef6ff':'#1f3a24';if(hc!==hudC){hud.style.color=hc;hudC=hc}}
  if(over)fallStep(dd);
