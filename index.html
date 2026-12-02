@@ -54,7 +54,7 @@ canvas{width:100%;height:100%;display:block}
 #msg button.nv{flex:1;padding:10px 6px}
 #setbtn{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));right:10px;width:42px;height:42px;border-radius:50%;border:0;background:rgba(0,0,0,.35);color:#fff;font-size:22px;line-height:1;cursor:pointer;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 .srow{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;font-size:14px;font-weight:700;margin:0 0 14px;line-height:1.4}
-.seg{display:flex;gap:6px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
 #msg .seg button.opt{margin-top:0;padding:8px 14px;font-size:14px;flex:none}
 #msg button.tg{margin-top:0;min-width:64px;padding:8px 12px;font-size:14px;border-radius:999px;background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.4)}
 #msg button.tg.on{background:#6fbf4a;color:#12310a;border-color:#6fbf4a}
@@ -174,7 +174,39 @@ function loadData(){try{const d=JSON.parse(localStorage.getItem('leafclimb_v2')|
 function saveData(){try{localStorage.setItem('leafclimb_v2',JSON.stringify({leafN,noRep,crackOn:crackPref,hintOn,yellowOn,yellowRate,lateOn,lateRate,soundOn,vibOn,customData,bests}))}catch(e){}}
 function setCustom(url,cb){try{const im=new Image();im.onload=()=>{customImg=im;customData=url;customOn=true;if(cb)cb()};im.onerror=()=>{if(cb)cb(false)};im.src=url}catch(e){if(cb)cb(false)}}
 function clearCustom(){customOn=false;customImg=null;customData=''}
-function fileToCustom(file,done){try{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{try{const sc=Math.min(1,192/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*sc));c.height=Math.max(1,Math.round(im.naturalHeight*sc));c.getContext('2d').drawImage(im,0,0,c.width,c.height);const data=c.toDataURL('image/png');URL.revokeObjectURL(u);setCustom(data,done)}catch(e){done(false)}};im.onerror=()=>done(false);im.src=u}catch(e){done(false)}}
+function cropRect(iw,ih,fw,fh,zoom,ox,oy){const smin=Math.max(fw/iw,fh/ih),sc=smin*Math.min(4,Math.max(1,zoom)),hx=Math.max(0,iw*sc/2-fw/2),hy=Math.max(0,ih*sc/2-fh/2);ox=Math.min(hx,Math.max(-hx,ox));oy=Math.min(hy,Math.max(-hy,oy));return{s:sc,ox,oy,sx:iw/2-(fw/2+ox)/sc,sy:ih/2-(fh/2+oy)/sc,sw:fw/sc,sh:fh/sc}}
+function fileToSource(file,cb){try{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{try{const sc=Math.min(1,1024/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*sc));c.height=Math.max(1,Math.round(im.naturalHeight*sc));c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);cb({el:c,w:c.width,h:c.height})}catch(e){cb(null)}};im.onerror=()=>cb(null);im.src=u}catch(e){cb(null)}}
+function showCrop(src,onDone,onCancel){
+ const CW=280,CH=280,BASE=230;let asp=[1,1],zoom=1,ox=0,oy=0,circ=false;const ptr=new Map();let pd=0;
+ msg.innerHTML='<div class="card"><div class="ttl">画像を切り抜く</div><canvas id="cc" width="'+CW+'" height="'+CH+'" style="width:'+CW+'px;height:'+CH+'px;max-width:100%;touch-action:none;border-radius:12px;background:#111;margin:6px 0"></canvas>'
+  +'<div class="seg" style="margin-bottom:8px"><button class="opt on" id="a11">正方形</button><button class="opt" id="a43">横長</button><button class="opt" id="a34">縦長</button></div>'
+  +'<div class="srow col"><span>拡大（ドラッグで位置、ピンチでも拡大）</span><input type="range" id="cz" min="100" max="400" value="100"></div>'
+  +'<div class="srow"><span>丸く切り抜く</span><button class="tg" id="cr">OFF</button></div>'
+  +'<button id="cok" class="pri">決定</button><button id="ccn" class="sec">やめる</button></div>';
+ msg.style.display='flex';
+ const $=id=>document.getElementById(id),frame=()=>{const[aw,ah]=asp;return[aw>=ah?BASE:BASE*aw/ah,ah>=aw?BASE:BASE*ah/aw]};
+ function draw(){const cc=$('cc'),c=cc.getContext('2d'),[fw,fh]=frame(),r=cropRect(src.w,src.h,fw,fh,zoom,ox,oy);ox=r.ox;oy=r.oy;
+  c.clearRect(0,0,CW,CH);c.fillStyle='#111';c.fillRect(0,0,CW,CH);
+  const dx=CW/2+ox-src.w*r.s/2,dy=CH/2+oy-src.h*r.s/2,dw=src.w*r.s,dh=src.h*r.s;
+  c.globalAlpha=.35;c.drawImage(src.el,dx,dy,dw,dh);c.globalAlpha=1;
+  const path=()=>{c.beginPath();if(circ)c.ellipse(CW/2,CH/2,fw/2,fh/2,0,0,Math.PI*2);else c.rect(CW/2-fw/2,CH/2-fh/2,fw,fh)};
+  c.save();path();c.clip();c.drawImage(src.el,dx,dy,dw,dh);c.restore();
+  c.strokeStyle='#fff';c.lineWidth=2;c.setLineDash([6,4]);path();c.stroke();c.setLineDash([])}
+ const setAsp=(a,id)=>{asp=a;['a11','a43','a34'].forEach(k=>{const e=$(k);if(e&&e.classList)e.classList.toggle('on',k===id)});draw()};
+ $('a11').onclick=()=>setAsp([1,1],'a11');$('a43').onclick=()=>setAsp([4,3],'a43');$('a34').onclick=()=>setAsp([3,4],'a34');
+ const cz=$('cz');cz.oninput=()=>{zoom=+cz.value/100;draw()};
+ $('cr').onclick=()=>{circ=!circ;const e=$('cr');e.textContent=circ?'ON':'OFF';if(e.classList)e.classList.toggle('on',circ);draw()};
+ const cc=$('cc');
+ cc.onpointerdown=e=>{ptr.set(e.pointerId,[e.clientX,e.clientY]);if(cc.setPointerCapture)try{cc.setPointerCapture(e.pointerId)}catch(_){}if(ptr.size===2){const v=[...ptr.values()];pd=Math.hypot(v[0][0]-v[1][0],v[0][1]-v[1][1])}};
+ cc.onpointermove=e=>{if(!ptr.has(e.pointerId))return;const o=ptr.get(e.pointerId);if(ptr.size===1){const k=CW/(cc.getBoundingClientRect?cc.getBoundingClientRect().width||CW:CW);ox+=(e.clientX-o[0])*k;oy+=(e.clientY-o[1])*k}ptr.set(e.pointerId,[e.clientX,e.clientY]);if(ptr.size===2){const v=[...ptr.values()],d=Math.hypot(v[0][0]-v[1][0],v[0][1]-v[1][1]);if(pd>0){zoom=Math.min(4,Math.max(1,zoom*d/pd));cz.value=Math.round(zoom*100)}pd=d}draw()};
+ cc.onpointerup=cc.onpointercancel=e=>{ptr.delete(e.pointerId);pd=0};
+ cc.onwheel=e=>{if(e.preventDefault)e.preventDefault();zoom=Math.min(4,Math.max(1,zoom*(e.deltaY<0?1.08:.93)));cz.value=Math.round(zoom*100);draw()};
+ $('ccn').onclick=()=>onCancel&&onCancel();
+ $('cok').onclick=()=>{try{const[fw,fh]=frame(),r=cropRect(src.w,src.h,fw,fh,zoom,ox,oy),k=Math.min(1,192/Math.max(r.sw,r.sh)),ow=Math.max(1,Math.round(r.sw*k)),oh=Math.max(1,Math.round(r.sh*k)),oc=document.createElement('canvas');oc.width=ow;oc.height=oh;const o=oc.getContext('2d');o.drawImage(src.el,r.sx,r.sy,r.sw,r.sh,0,0,ow,oh);
+   if(circ){o.globalCompositeOperation='destination-in';o.beginPath();o.ellipse(ow/2,oh/2,ow/2,oh/2,0,0,Math.PI*2);o.fill()}
+   setCustom(oc.toDataURL('image/png'),ok=>{if(ok===false){imgErr=true}onDone&&onDone()})}catch(e){imgErr=true;onDone&&onDone()}};
+ draw();
+}
 function transferOn(){return crackOn&&leafN<4}
 function isLand(){return innerWidth>innerHeight}
 function canN(n){return n<4||innerWidth>=n*110}
@@ -198,13 +230,13 @@ function showSettings(){
  function render(){
   msg.innerHTML='<div class="card"><div class="ttl">設定</div>'
    +'<div class="srow col"><span>葉っぱの数<small>　4つ：横画面・PCなど広い画面のみ</small></span><div class="seg">'+[2,3,4].map(n=>'<button class="opt'+(leafN===n?' on':'')+'"'+(!canN(n)?' disabled':'')+' id="n'+n+'">'+n+'つ</button>').join('')+'</div></div>'
-   +'<div class="srow col"><span>葉の画像<small>　好きな画像を葉にできます（使うと黄色い葉・黄緑の葉は使えません）</small></span><div class="seg"><button class="tg" id="imgb">'+(customOn?'画像を変える':'画像を選ぶ')+'</button>'+(customOn?'<button class="tg" id="imgx">元の葉に戻す</button>':'')+'</div>'+(customOn?'<img src="'+customData+'" alt="" style="max-height:56px;max-width:100%;align-self:center;margin-top:8px;object-fit:contain">':'')+(imgErr?'<div style="color:#ff9a8a;font-size:12px;margin-top:6px">この画像は読み込めませんでした</div>':'')+'<input type="file" id="imgf" accept="image/*" style="display:none"></div>'
+   +'<div class="srow col"><span>葉の画像<small>　好きな画像を葉にできます（使うと黄色い葉・黄緑の葉は使えません）</small></span><div class="seg"><button class="tg" id="imgb">'+(customOn?'画像を変える':'画像を選ぶ')+'</button>'+(customOn?'<button class="tg" id="imgc">切り抜く</button><button class="tg" id="imgx">元の葉に戻す</button>':'')+'</div>'+(customOn?'<img src="'+customData+'" alt="" style="max-height:56px;max-width:100%;align-self:center;margin-top:8px;object-fit:contain">':'')+(imgErr?'<div style="color:#ff9a8a;font-size:12px;margin-top:6px">この画像は読み込めませんでした</div>':'')+'<input type="file" id="imgf" accept="image/*" style="display:none"></div>'
    +row('連続で同じ位置に<br>葉を出さない',tg('tgR',noRep))+row('木が割れる<br><small>ヒビの木は長押しで登り、<br>登ると倒れて別の木へ<br>（4つのときは使えません）</small>',(leafN===4?'<button class="tg" disabled>使えません</button>':tg('tgC',crackPref)))+(leafN===4?row('次に登る木を<br>うすい肌色にする<br><small>4つのときだけ使えます</small>',tg('tgH',hintOn)):'')+row('黄色い葉<br><small>黄色い葉は、押す位置が反対になります<br>（左にあれば右を押す）</small>',(customOn?'<button class="tg" disabled>使えません</button>':tg('tgY',yellowOn)))+(yellowOn&&!customOn?'<div class="srow col"><span>黄色い葉の頻度：<b id="yrv">'+yellowRate+'</b>%<small>　少ない←→多い</small></span><input type="range" id="yr" min="2" max="40" step="1" value="'+yellowRate+'"></div>':'')+row('黄緑の葉<br><small>最初は本当の位置より2つ上に見えていて、<br>虫が2つ手前に来ると、横の位置は同じまま<br>2つ下へ瞬間移動します<br>移る約2秒前に、移る先へ薄い葉が1秒だけ出ます</small>',(customOn?'<button class="tg" disabled>使えません</button>':tg('tgL',lateOn)))+(lateOn&&!customOn?'<div class="srow col"><span>黄緑の葉の頻度：<b id="lrv">'+lateRate+'</b>%<small>　少ない←→多い</small></span><input type="range" id="lr" min="2" max="40" step="1" value="'+lateRate+'"></div>':'')+row('効果音',tg('tgS',soundOn))+row('振動<br><small>iPhoneはiOS 17.4以降のSafariで、<br>タップに合わせて短く振動します</small>',tg('tgV',vibOn))
    +'<button id="sclose" class="pri">閉じる</button></div>';
   msg.style.display='flex';
   const $=id=>document.getElementById(id);
   [2,3,4].forEach(n=>{$('n'+n).onclick=()=>{if(!canN(n))return;leafN=n;syncCrack();render()}});
-  $('tgR').onclick=()=>{noRep=!noRep;render()};{const c=$('tgC');if(c)c.onclick=()=>{crackPref=!crackPref;syncCrack();render()}}{const hh=$('tgH');if(hh)hh.onclick=()=>{hintOn=!hintOn;render()}}{const y1=$('tgY');if(y1)y1.onclick=()=>{yellowOn=!yellowOn;render()}}{const l1=$('tgL');if(l1)l1.onclick=()=>{lateOn=!lateOn;render()}}{const ib=$('imgb'),inp=$('imgf');if(ib&&inp){ib.onclick=()=>inp.click();inp.onchange=()=>{const f=inp.files&&inp.files[0];if(f)fileToCustom(f,ok=>{imgErr=(ok===false);render()})}}}{const ix=$('imgx');if(ix)ix.onclick=()=>{clearCustom();render()}}{const lr=$('lr');if(lr)lr.oninput=()=>{lateRate=+lr.value;const v=$('lrv');if(v)v.textContent=lateRate}}{const yr=$('yr');if(yr)yr.oninput=()=>{yellowRate=+yr.value;const v=$('yrv');if(v)v.textContent=yellowRate}}$('tgS').onclick=()=>{soundOn=!soundOn;render()};$('tgV').onclick=()=>{vibOn=!vibOn;render();if(vibOn)vib(40)};
+  $('tgR').onclick=()=>{noRep=!noRep;render()};{const c=$('tgC');if(c)c.onclick=()=>{crackPref=!crackPref;syncCrack();render()}}{const hh=$('tgH');if(hh)hh.onclick=()=>{hintOn=!hintOn;render()}}{const y1=$('tgY');if(y1)y1.onclick=()=>{yellowOn=!yellowOn;render()}}{const l1=$('tgL');if(l1)l1.onclick=()=>{lateOn=!lateOn;render()}}{const ib=$('imgb'),inp=$('imgf');if(ib&&inp){ib.onclick=()=>inp.click();inp.onchange=()=>{const f=inp.files&&inp.files[0];if(f)fileToSource(f,src=>{if(!src){imgErr=true;render();return}imgErr=false;showCrop(src,()=>render(),()=>render())})}}}{const ic=$('imgc');if(ic)ic.onclick=()=>showCrop({el:customImg,w:customImg.naturalWidth,h:customImg.naturalHeight},()=>render(),()=>render())}{const ix=$('imgx');if(ix)ix.onclick=()=>{clearCustom();render()}}{const lr=$('lr');if(lr)lr.oninput=()=>{lateRate=+lr.value;const v=$('lrv');if(v)v.textContent=lateRate}}{const yr=$('yr');if(yr)yr.oninput=()=>{yellowRate=+yr.value;const v=$('yrv');if(v)v.textContent=yellowRate}}$('tgS').onclick=()=>{soundOn=!soundOn;render()};$('tgV').onclick=()=>{vibOn=!vibOn;render();if(vibOn)vib(40)};
   $('sclose').onclick=()=>{saveData();msg.style.display='none';paused=false;if(leafN!==was0||noRep!==was1||crackOn!==was2||yellowOn!==was3||yellowRate!==was4||lateOn!==was5||lateRate!==was6||customOn!==was7)start()};
  }
  render();
@@ -239,7 +271,7 @@ function tap(side,id){if(leafN===2&&side===0)return;
   need=leaves[cur+1].type;limit=Math.max(.3,1-Math.floor(score/10)*.1);timer=limit}
  else{timer=limit}
 }
-function onPtr(e){if(e.target&&e.target.closest&&e.target.closest('button,a'))return;e.preventDefault();const r=cv.getBoundingClientRect();const pp=(e.clientX-r.left)/r.width;tap(sideOfZone(zoneOfX(pp)),e.pointerId)}
+function onPtr(e){if(e.target&&e.target.closest&&e.target.closest('button,a,input,select,label,canvas#cc,#msg'))return;e.preventDefault();const r=cv.getBoundingClientRect();const pp=(e.clientX-r.left)/r.width;tap(sideOfZone(zoneOfX(pp)),e.pointerId)}
 addEventListener('pointerdown',onPtr);
 function release(id){if(holdOn&&(id==null||id===holdId)){if((performance.now()-holdStartMs)/1000>=holdReq()){holdOn=false;holdId=null;land();flushQ()}else die()}}
 addEventListener('pointerup',e=>release(e.pointerId));addEventListener('pointercancel',e=>release(e.pointerId));
